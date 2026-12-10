@@ -7,9 +7,6 @@ import { Dashboard } from './components/Dashboard';
 import { MaterialsScreen } from './components/MaterialsScreen';
 import { CamerasScreen } from './components/CamerasScreen';
 import { RoomMapScreen } from './components/RoomMapScreen';
-import { RewardsScreen } from './components/RewardsScreen';
-import { AlertsScreen } from './components/AlertsScreen';
-import { CampaignsScreen } from './components/CampaignsScreen';
 import { InspectionScreen } from './components/InspectionScreen';
 import { ParentalMonitoringScreen } from './components/ParentalMonitoringScreen';
 import { LoanFlowScreen } from './components/LoanFlowScreen';
@@ -25,9 +22,6 @@ import {
   BookOpen,
   Camera,
   MapPin,
-  Award,
-  Bell,
-  Megaphone,
   ClipboardCheck,
   Users,
   PackageSearch,
@@ -45,9 +39,6 @@ type Screen =
   | 'materials'
   | 'cameras'
   | 'map'
-  | 'rewards'
-  | 'alerts'
-  | 'campaigns'
   | 'inspection'
   | 'parental'
   | 'loans'
@@ -62,9 +53,6 @@ const navItems: { id: string; label: string; icon: typeof Home; screen: Screen }
   { id: 'materials', label: 'Meus Materiais', icon: BookOpen, screen: 'materials' },
   { id: 'cameras', label: 'Câmeras', icon: Camera, screen: 'cameras' },
   { id: 'map', label: 'Mapa de Salas', icon: MapPin, screen: 'map' },
-  { id: 'rewards', label: 'Prêmios', icon: Award, screen: 'rewards' },
-  { id: 'alerts', label: 'Avisos', icon: Bell, screen: 'alerts' },
-  { id: 'campaigns', label: 'Campanhas', icon: Megaphone, screen: 'campaigns' },
   { id: 'inspection', label: 'Fiscalização', icon: ClipboardCheck, screen: 'inspection' },
   { id: 'parental', label: 'Monitoria Parental', icon: Users, screen: 'parental' },
   { id: 'loans', label: 'Empréstimos', icon: PackageSearch, screen: 'loans' },
@@ -118,12 +106,6 @@ export default function App() {
       case 'cameras':
         setCurrentScreen('cameras');
         break;
-      case 'rewards':
-        setCurrentScreen('rewards');
-        break;
-      case 'alerts':
-        setCurrentScreen('alerts');
-        break;
       case 'loans':
         setCurrentScreen('loans');
         break;
@@ -137,8 +119,6 @@ export default function App() {
       home: 'home',
       materials: 'materials',
       cameras: 'cameras',
-      rewards: 'rewards',
-      alerts: 'alerts',
       loans: 'loans',
     };
     if (tabMap[screen]) setActiveTab(tabMap[screen]);
@@ -160,7 +140,6 @@ export default function App() {
     <div className="min-h-screen bg-background">
       <Header
         userName={userName}
-        notificationCount={2}
         onMenuClick={() => setMobileMenuOpen(true)}
       />
 
@@ -229,11 +208,8 @@ export default function App() {
           {currentScreen === 'materials' && <MaterialsScreen session={session || undefined} />}
           {currentScreen === 'cameras' && <CamerasScreen />}
           {currentScreen === 'map' && <RoomMapScreen />}
-          {currentScreen === 'rewards' && <RewardsScreen />}
-          {currentScreen === 'alerts' && <AlertsScreen />}
-          {currentScreen === 'campaigns' && <CampaignsScreen />}
           {currentScreen === 'inspection' && (
-            <InspectionScreen onNavigateToApproval={() => setCurrentScreen('loan-approval')} />
+            <InspectionScreen inspectorName={userName} onNavigateToMaterials={() => setCurrentScreen('school-materials')} />
           )}
           {currentScreen === 'parental' && (
             <ParentalMonitoringScreen selectedId={childId} onSelect={setChildId} />

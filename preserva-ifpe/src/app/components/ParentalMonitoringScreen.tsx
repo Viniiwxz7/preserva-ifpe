@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Users, Eye, Clock, CheckCircle, AlertTriangle, BookOpen, Shield } from 'lucide-react';
 import { Card } from './Card';
 import { Badge } from './Badge';
 import { Button } from './Button';
@@ -28,11 +27,9 @@ export const parentChildren: ChildRecord[] = [
     activities: [
       { id: 'a1', type: 'borrow', message: 'Empréstimo do livro "Física Moderna"', date: '05/04/2026', time: '14:30' },
       { id: 'a2', type: 'inspection', message: 'Fiscalização mensal realizada - Nota: 10/10', date: '08/03/2026', time: '15:00' },
-      { id: 'a3', type: 'warning', message: 'Aviso: devolução de Química Orgânica em 2 dias', date: '08/04/2026', time: '09:00' },
     ],
     stats: [
       { label: 'Devoluções no prazo', value: '8/8' },
-      { label: 'Pontos acumulados', value: '850' },
       { label: 'Fiscalizações', value: '3/3' },
     ],
   },
@@ -47,11 +44,9 @@ export const parentChildren: ChildRecord[] = [
     ],
     activities: [
       { id: 'b1', type: 'borrow', message: 'Empréstimo do livro "Português - Vol. 1"', date: '02/04/2026', time: '11:20' },
-      { id: 'b2', type: 'warning', message: 'Biologia vence amanhã', date: '08/04/2026', time: '08:15' },
     ],
     stats: [
       { label: 'Devoluções no prazo', value: '5/6' },
-      { label: 'Pontos acumulados', value: '420' },
       { label: 'Fiscalizações', value: '2/3' },
     ],
   },
@@ -174,5 +169,3 @@ export function ParentalMonitoringScreen({
     </div>
   );
 }
-
-void Users; void Eye; void Clock; void CheckCircle; void AlertTriangle; void BookOpen; void Shield;

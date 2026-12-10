@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Bell,
   BookOpen,
   ClipboardList,
   GraduationCap,
@@ -21,9 +20,6 @@ import { Badge } from './Badge';
 import { MaterialsScreen } from './MaterialsScreen';
 import { CamerasScreen } from './CamerasScreen';
 import { RoomMapScreen } from './RoomMapScreen';
-import { RewardsScreen } from './RewardsScreen';
-import { AlertsScreen } from './AlertsScreen';
-import { CampaignsScreen } from './CampaignsScreen';
 import { InspectionScreen } from './InspectionScreen';
 import { LoanFlowScreen } from './LoanFlowScreen';
 import { LoanApprovalScreen } from './LoanApprovalScreen';
@@ -65,6 +61,7 @@ import {
   upsertTeacher,
   upsertUser,
   updateOwnProfile,
+  teacherClassIds,
   visibleStudentIds,
 } from '../lib/schoolDb';
 
@@ -81,9 +78,6 @@ type View =
   | 'materiais'
   | 'cameras'
   | 'mapa'
-  | 'premios'
-  | 'alertas'
-  | 'campanhas'
   | 'fiscalizacao'
   | 'aprovacao-emprestimos'
   | 'emprestimos'
@@ -125,6 +119,7 @@ const menus: Record<Session['role'], { id: View; label: string }[]> = {
     { id: 'faltas', label: 'Faltas' },
     { id: 'tarefas', label: 'Tarefas' },
     { id: 'avisos', label: 'Avisos' },
+    { id: 'perfil', label: 'Meu perfil' },
   ],
   admin: [
     { id: 'inicio', label: 'Painel' },
@@ -142,9 +137,6 @@ const menus: Record<Session['role'], { id: View; label: string }[]> = {
     { id: 'materiais', label: 'Materiais' },
     { id: 'cameras', label: 'Câmeras' },
     { id: 'mapa', label: 'Mapa de salas' },
-    { id: 'premios', label: 'Prêmios' },
-    { id: 'alertas', label: 'Alertas' },
-    { id: 'campanhas', label: 'Campanhas' },
     { id: 'fiscalizacao', label: 'Fiscalização' },
     { id: 'aprovacao-emprestimos', label: 'Aprovação de empréstimos' },
     { id: 'emprestimos', label: 'Empréstimos' },
@@ -281,7 +273,7 @@ export function SchoolPortal({ session, onLogout, onSessionUpdate }: { session: 
           ) : (
             <>
               {view === 'inicio' && <HomeView session={session} students={students} db={db} onOpen={go} />}
-              {view === 'perfil' && (session.role === 'aluno' || session.role === 'pais') && <ProfileView session={session} db={db} onSessionUpdate={onSessionUpdate} flash={flash} />}
+              {view === 'perfil' && (session.role === 'aluno' || session.role === 'pais' || session.role === 'professor') && <ProfileView session={session} db={db} onSessionUpdate={onSessionUpdate} flash={flash} />}
               {view === 'turmas-professor' && session.role === 'professor' && <TeacherClassesView session={session} db={db} />}
               {view === 'filhos' && <ChildrenView students={students} selected={selectedChild?.id || ''} onSelect={setChildId} />}
               {session.role === 'pais' && (view === 'notas' || view === 'faltas') && (
@@ -301,10 +293,7 @@ export function SchoolPortal({ session, onLogout, onSessionUpdate }: { session: 
               {view === 'materiais' && <MaterialsScreen session={session} />}
               {view === 'cameras' && <CamerasScreen />}
               {view === 'mapa' && <RoomMapScreen />}
-              {view === 'premios' && <RewardsScreen />}
-              {view === 'alertas' && <AlertsScreen />}
-              {view === 'campanhas' && <CampaignsScreen />}
-              {view === 'fiscalizacao' && <InspectionScreen onNavigateToApproval={() => go('aprovacao-emprestimos')} />}
+              {view === 'fiscalizacao' && <InspectionScreen inspectorName={session.name} onNavigateToMaterials={() => go('estoque')} />}
               {view === 'aprovacao-emprestimos' && <LoanApprovalScreen />}
               {view === 'emprestimos' && <LoanFlowScreen />}
               {view === 'doadores' && <DonorsScreen />}
@@ -345,7 +334,7 @@ function HomeView({ session, students, db, onOpen }: any) {
       ]
     : session.role === 'professor'
       ? [
-          ['Turmas', new Set(db.subjects.filter((s: any) => s.teacherId === session.teacherId).map((s: any) => s.classId)).size, 'turmas-professor'],
+          ['Turmas', teacherClassIds(session.teacherId).length, 'turmas-professor'],
           ['Notas', db.grades.filter((g: any) => db.subjects.some((s: any) => s.id === g.subjectId && s.teacherId === session.teacherId)).length, 'notas'],
           ['Tarefas', db.tasks.filter((t: any) => db.subjects.some((s: any) => s.id === t.subjectId && s.teacherId === session.teacherId)).length, 'tarefas'],
         ]
@@ -381,7 +370,7 @@ function HomeView({ session, students, db, onOpen }: any) {
 
 function TeacherClassesView({ session, db }: any) {
   const subjects = db.subjects.filter((subject: any) => subject.teacherId === session.teacherId);
-  const classIds = [...new Set(subjects.map((subject: any) => subject.classId))];
+  const classIds = teacherClassIds(session.teacherId);
   const classes = db.classes.filter((schoolClass: any) => classIds.includes(schoolClass.id));
   return (
     <section className="space-y-4">
@@ -392,14 +381,14 @@ function TeacherClassesView({ session, db }: any) {
         const students = db.students.filter((student: any) => student.classId === schoolClass.id);
         return <Card key={schoolClass.id}>
           <h2 className="font-semibold">{schoolClass.name}</h2>
-          <p className="text-sm text-muted-foreground">{schoolClass.year} · {schoolClass.shift} · {classSubjects.map((subject: any) => subject.name).join(', ')}</p>
+          <p className="text-sm text-muted-foreground">{schoolClass.year} · {schoolClass.shift} · {classSubjects.map((subject: any) => subject.name).join(', ') || 'Sem disciplinas vinculadas'}</p>
           <div className="mt-3 divide-y divide-border">
             {students.map((student: any) => <p key={student.id} className="py-2 text-sm">{student.name} <span className="text-muted-foreground">· {student.enrollment}</span></p>)}
             {!students.length && <p className="py-2 text-sm text-muted-foreground">Nenhum aluno cadastrado.</p>}
           </div>
         </Card>;
       })}
-      <p className="text-sm text-muted-foreground">Esta área mostra somente turmas e disciplinas atribuídas a você.</p>
+      <p className="text-sm text-muted-foreground">Esta área mostra turmas vinculadas diretamente a você ou pelas disciplinas atribuídas.</p>
     </section>
   );
 }
@@ -407,6 +396,7 @@ function TeacherClassesView({ session, db }: any) {
 function ProfileView({ session, db, onSessionUpdate, flash }: any) {
   const student = session.role === 'aluno' ? db.students.find((item: any) => item.id === session.studentId) : null;
   const guardian = session.role === 'pais' ? db.guardians.find((item: any) => item.id === session.guardianId) : null;
+  const teacher = session.role === 'professor' ? db.teachers.find((item: any) => item.id === session.teacherId) : null;
   const [form, setForm] = useState({
     name: session.name,
     email: session.email,
@@ -478,6 +468,11 @@ function ProfileView({ session, db, onSessionUpdate, flash }: any) {
         <h2 className="mb-2 font-semibold">Filhos vinculados</h2>
         <p className="text-sm text-muted-foreground">{guardian.studentIds.map(studentName).join(', ') || 'Nenhum filho vinculado. Solicite o vínculo à coordenação.'}</p>
       </Card>}
+      {teacher && <Card>
+        <h2 className="mb-2 font-semibold">Dados profissionais</h2>
+        <p className="text-sm text-muted-foreground">Área de atuação: {teacher.area}</p>
+        <p className="mt-2 text-xs text-muted-foreground">Área e vínculo com as turmas são mantidos pela coordenação.</p>
+      </Card>}
     </section>
   );
 }
@@ -516,9 +511,44 @@ function GradesView({ session, db, studentIds, canEdit, query, setQuery, reload,
   const teacherSubjectIds = session.role === 'professor' ? db.subjects.filter((s: any) => s.teacherId === session.teacherId).map((s: any) => s.id) : null;
   const scopedStudents = db.students.filter((s: any) => studentIds.includes(s.id));
   const scopedSubjects = db.subjects.filter((s: any) => !teacherSubjectIds || teacherSubjectIds.includes(s.id));
+  const scopedClasses = session.role === 'professor'
+    ? db.classes.filter((schoolClass: any) => teacherClassIds(session.teacherId).includes(schoolClass.id))
+    : db.classes;
+  const formStudents = scopedStudents.filter((student: any) => student.classId === form?.classId);
+  const formSubjects = scopedSubjects.filter((subject: any) => subject.classId === form?.classId);
   const rows = db.grades.filter((g: any) => studentIds.includes(g.studentId) && (!teacherSubjectIds || teacherSubjectIds.includes(g.subjectId)) && `${studentName(g.studentId)} ${subjectName(g.subjectId)} ${g.term}`.toLowerCase().includes(query.toLowerCase()));
+  const startNew = () => {
+    const classId = scopedClasses[0]?.id || '';
+    setForm({
+      classId,
+      studentId: scopedStudents.find((student: any) => student.classId === classId)?.id || '',
+      subjectId: scopedSubjects.find((subject: any) => subject.classId === classId)?.id || '',
+      term: '2ª unidade',
+      value: 0,
+      date: '2026-05-10',
+    });
+  };
+  const startEdit = (grade: any) => {
+    const classId = db.students.find((student: any) => student.id === grade.studentId)?.classId || '';
+    setForm({ ...grade, classId });
+  };
+  const changeClass = (classId: string) => {
+    setForm({
+      ...form,
+      classId,
+      studentId: scopedStudents.find((student: any) => student.classId === classId)?.id || '',
+      subjectId: scopedSubjects.find((subject: any) => subject.classId === classId)?.id || '',
+    });
+  };
   const save = () => {
-    const result = upsertGrade({ ...form, value: Number(form.value) });
+    const result = upsertGrade({
+      id: form.id,
+      studentId: form.studentId,
+      subjectId: form.subjectId,
+      term: form.term,
+      value: Number(form.value),
+      date: form.date,
+    });
     if (!result.ok) return flash('err', result.error);
     setForm(null); reload(); flash('ok', 'Nota salva.');
   };
@@ -526,17 +556,19 @@ function GradesView({ session, db, studentIds, canEdit, query, setQuery, reload,
     <section>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Notas</h1>
-        {canEdit && <Button onClick={() => setForm({ studentId: db.students[0]?.id || '', subjectId: db.subjects[0]?.id || '', term: '2ª unidade', value: 0, date: '2026-05-10' })}>Nova nota</Button>}
+        {canEdit && <Button disabled={!scopedClasses.length || !scopedSubjects.length} onClick={startNew}>Nova nota</Button>}
       </div>
       <SearchBox value={query} onChange={setQuery} />
       {form && canEdit && (
         <Card className="mb-4 grid gap-3 md:grid-cols-2">
-          <Field label="Aluno"><select className={control} value={form.studentId} onChange={(e) => setForm({ ...form, studentId: e.target.value })}>{scopedStudents.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
-          <Field label="Disciplina"><select className={control} value={form.subjectId} onChange={(e) => setForm({ ...form, subjectId: e.target.value })}>{scopedSubjects.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+          <Field label="Turma"><select required className={control} value={form.classId} onChange={(e) => changeClass(e.target.value)}><option value="">Selecione uma turma</option>{scopedClasses.map((schoolClass: any) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</option>)}</select></Field>
+          <Field label="Aluno"><select required className={control} value={form.studentId} disabled={!formStudents.length} onChange={(e) => setForm({ ...form, studentId: e.target.value })}><option value="">Selecione um aluno</option>{formStudents.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+          <Field label="Disciplina"><select required className={control} value={form.subjectId} disabled={!formSubjects.length} onChange={(e) => setForm({ ...form, subjectId: e.target.value })}><option value="">Selecione uma disciplina</option>{formSubjects.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
           <Field label="Unidade"><input className={control} value={form.term} onChange={(e) => setForm({ ...form, term: e.target.value })} /></Field>
           <Field label="Nota"><input className={control} type="number" min="0" max="10" step="0.1" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} /></Field>
           <Field label="Data"><input className={control} type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
-          <div className="flex items-end gap-2"><Button onClick={save}>Salvar</Button><Button variant="outline" onClick={() => setForm(null)}>Cancelar</Button></div>
+          <div className="flex items-end gap-2"><Button disabled={!form.classId || !form.studentId || !form.subjectId} onClick={save}>Salvar</Button><Button variant="outline" onClick={() => setForm(null)}>Cancelar</Button></div>
+          {form.classId && !formStudents.length && <p className="text-sm text-muted-foreground md:col-span-2">Nenhum aluno está vinculado a esta turma.</p>}
         </Card>
       )}
       {!rows.length ? <Empty text="Nenhuma nota encontrada." /> : (
@@ -552,7 +584,7 @@ function GradesView({ session, db, studentIds, canEdit, query, setQuery, reload,
                   <td className="p-3">{g.term}</td>
                   <td className="p-3 font-semibold">{g.value.toFixed(1)}</td>
                   <td className="p-3">{new Date(`${g.date}T12:00:00`).toLocaleDateString('pt-BR')}</td>
-                  {canEdit && <td className="p-3"><Button size="sm" variant="outline" onClick={() => setForm(g)}>Editar</Button> <Button size="sm" variant="danger" onClick={() => { if (confirm('Excluir esta nota?')) { deleteGrade(g.id); reload(); flash('ok', 'Nota excluída.'); } }}>Excluir</Button></td>}
+                  {canEdit && <td className="p-3"><Button size="sm" variant="outline" onClick={() => startEdit(g)}>Editar</Button> <Button size="sm" variant="danger" onClick={() => { if (confirm('Excluir esta nota?')) { deleteGrade(g.id); reload(); flash('ok', 'Nota excluída.'); } }}>Excluir</Button></td>}
                 </tr>
               ))}
             </tbody>
@@ -569,24 +601,61 @@ function AbsencesView({ session, db, studentIds, canEdit, query, setQuery, reloa
   const teacherSubjectIds = session.role === 'professor' ? db.subjects.filter((s: any) => s.teacherId === session.teacherId).map((s: any) => s.id) : null;
   const scopedStudents = db.students.filter((s: any) => studentIds.includes(s.id));
   const scopedSubjects = db.subjects.filter((s: any) => !teacherSubjectIds || teacherSubjectIds.includes(s.id));
+  const scopedClasses = session.role === 'professor'
+    ? db.classes.filter((schoolClass: any) => teacherClassIds(session.teacherId).includes(schoolClass.id))
+    : db.classes;
+  const formStudents = scopedStudents.filter((student: any) => student.classId === form?.classId);
+  const formSubjects = scopedSubjects.filter((subject: any) => subject.classId === form?.classId);
   const rows = db.absences.filter((a: any) => studentIds.includes(a.studentId) && (!teacherSubjectIds || teacherSubjectIds.includes(a.subjectId)) && `${studentName(a.studentId)} ${subjectName(a.subjectId)} ${a.note}`.toLowerCase().includes(query.toLowerCase()));
+  const startNew = () => {
+    const classId = scopedClasses[0]?.id || '';
+    setForm({
+      classId,
+      studentId: scopedStudents.find((student: any) => student.classId === classId)?.id || '',
+      subjectId: scopedSubjects.find((subject: any) => subject.classId === classId)?.id || '',
+      date: '2026-05-02',
+      justified: false,
+      note: '',
+    });
+  };
+  const startEdit = (absence: any) => {
+    const classId = db.students.find((student: any) => student.id === absence.studentId)?.classId || '';
+    setForm({ ...absence, classId });
+  };
+  const changeClass = (classId: string) => {
+    setForm({
+      ...form,
+      classId,
+      studentId: scopedStudents.find((student: any) => student.classId === classId)?.id || '',
+      subjectId: scopedSubjects.find((subject: any) => subject.classId === classId)?.id || '',
+    });
+  };
   const save = () => {
-    const result = upsertAbsence({ ...form, justified: form.justified === true || form.justified === 'true' });
+    const result = upsertAbsence({
+      id: form.id,
+      studentId: form.studentId,
+      subjectId: form.subjectId,
+      date: form.date,
+      justified: form.justified === true || form.justified === 'true',
+      note: form.note,
+    });
     if (!result.ok) return flash('err', result.error);
     setForm(null); reload(); flash('ok', 'Falta salva.');
   };
   return (
     <section>
-      <div className="mb-4 flex items-center justify-between"><h1 className="text-2xl font-bold">Faltas</h1>{canEdit && <Button onClick={() => setForm({ studentId: db.students[0]?.id || '', subjectId: db.subjects[0]?.id || '', date: '2026-05-02', justified: false, note: '' })}>Nova falta</Button>}</div>
+      <div className="mb-4 flex items-center justify-between"><h1 className="text-2xl font-bold">Faltas</h1>{canEdit && <Button disabled={!scopedClasses.length || !scopedSubjects.length} onClick={startNew}>Nova falta</Button>}</div>
       <SearchBox value={query} onChange={setQuery} />
       {form && canEdit && (
         <Card className="mb-4 grid gap-3 md:grid-cols-2">
-          <Field label="Aluno"><select className={control} value={form.studentId} onChange={(e) => setForm({ ...form, studentId: e.target.value })}>{scopedStudents.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
-          <Field label="Disciplina"><select className={control} value={form.subjectId} onChange={(e) => setForm({ ...form, subjectId: e.target.value })}>{scopedSubjects.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+          <Field label="Turma"><select required className={control} value={form.classId} onChange={(e) => changeClass(e.target.value)}><option value="">Selecione uma turma</option>{scopedClasses.map((schoolClass: any) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</option>)}</select></Field>
+          <Field label="Aluno"><select required className={control} value={form.studentId} disabled={!formStudents.length} onChange={(e) => setForm({ ...form, studentId: e.target.value })}><option value="">Selecione um aluno</option>{formStudents.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+          <Field label="Disciplina"><select required className={control} value={form.subjectId} disabled={!formSubjects.length} onChange={(e) => setForm({ ...form, subjectId: e.target.value })}><option value="">Selecione uma disciplina</option>{formSubjects.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
           <Field label="Data"><input className={control} type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
           <Field label="Justificada"><select className={control} value={String(form.justified)} onChange={(e) => setForm({ ...form, justified: e.target.value === 'true' })}><option value="false">Não</option><option value="true">Sim</option></select></Field>
           <Field label="Observação"><input className={control} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
-          <div className="flex items-end gap-2"><Button onClick={save}>Salvar</Button><Button variant="outline" onClick={() => setForm(null)}>Cancelar</Button></div>
+          <div className="flex items-end gap-2"><Button disabled={!form.classId || !form.studentId || !form.subjectId} onClick={save}>Salvar</Button><Button variant="outline" onClick={() => setForm(null)}>Cancelar</Button></div>
+          {form.classId && !formStudents.length && <p className="text-sm text-muted-foreground md:col-span-2">Nenhum aluno está vinculado a esta turma.</p>}
         </Card>
       )}
       {!rows.length ? <Empty text="Nenhuma falta encontrada." /> : rows.map((a: any) => (
@@ -597,7 +666,7 @@ function AbsencesView({ session, db, studentIds, canEdit, query, setQuery, reloa
               <p className="text-sm text-muted-foreground">{new Date(`${a.date}T12:00:00`).toLocaleDateString('pt-BR')} {a.note && `· ${a.note}`}</p>
               <Badge variant={a.justified ? 'success' : 'warning'}>{a.justified ? 'Justificada' : 'Não justificada'}</Badge>
             </div>
-            {canEdit && <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setForm(a)}>Editar</Button><Button size="sm" variant="danger" onClick={() => { if (confirm('Excluir esta falta?')) { deleteAbsence(a.id); reload(); flash('ok', 'Falta excluída.'); } }}>Excluir</Button></div>}
+            {canEdit && <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => startEdit(a)}>Editar</Button><Button size="sm" variant="danger" onClick={() => { if (confirm('Excluir esta falta?')) { deleteAbsence(a.id); reload(); flash('ok', 'Falta excluída.'); } }}>Excluir</Button></div>}
           </div>
         </Card>
       ))}
@@ -613,12 +682,30 @@ function TasksView({ session, db, canEdit, query, setQuery, reload, flash }: any
     : session.role === 'pais'
       ? db.students.filter((s: any) => s.guardianId === session.guardianId).map((s: any) => s.classId)
       : session.role === 'professor'
-        ? db.subjects.filter((s: any) => s.teacherId === session.teacherId).map((s: any) => s.classId)
+      ? teacherClassIds(session.teacherId)
         : db.classes.map((c: any) => c.id);
   const teacherSubjectIds = session.role === 'professor' ? db.subjects.filter((s: any) => s.teacherId === session.teacherId).map((s: any) => s.id) : null;
-        const scopedClasses = db.classes.filter((c: any) => classIds.includes(c.id));
+  const scopedClasses = db.classes.filter((c: any) => classIds.includes(c.id));
   const scopedSubjects = db.subjects.filter((s: any) => !teacherSubjectIds || teacherSubjectIds.includes(s.id));
+  const formSubjects = scopedSubjects.filter((subject: any) => subject.classId === form?.classId);
   const rows = db.tasks.filter((t: any) => classIds.includes(t.classId) && (!teacherSubjectIds || teacherSubjectIds.includes(t.subjectId)) && `${t.title} ${t.description}`.toLowerCase().includes(query.toLowerCase()));
+  const startNew = () => {
+    const classId = scopedClasses[0]?.id || '';
+    setForm({
+      title: '',
+      classId,
+      subjectId: scopedSubjects.find((subject: any) => subject.classId === classId)?.id || '',
+      dueDate: '2026-05-15',
+      description: '',
+    });
+  };
+  const changeClass = (classId: string) => {
+    setForm({
+      ...form,
+      classId,
+      subjectId: scopedSubjects.find((subject: any) => subject.classId === classId)?.id || '',
+    });
+  };
   const save = () => {
     const result = upsertTask(form);
     if (!result.ok) return flash('err', result.error);
@@ -626,18 +713,19 @@ function TasksView({ session, db, canEdit, query, setQuery, reload, flash }: any
   };
   return (
     <section>
-      <div className="mb-4 flex items-center justify-between"><h1 className="text-2xl font-bold">Tarefas</h1>{canEdit && <Button onClick={() => setForm({ title: '', classId: db.classes[0]?.id || '', subjectId: db.subjects[0]?.id || '', dueDate: '2026-05-15', description: '' })}>Nova tarefa</Button>}</div>
+      <div className="mb-4 flex items-center justify-between"><h1 className="text-2xl font-bold">Tarefas</h1>{canEdit && <Button disabled={!scopedClasses.length || !scopedSubjects.length} onClick={startNew}>Nova tarefa</Button>}</div>
       <SearchBox value={query} onChange={setQuery} />
       {form && canEdit && (
         <Card className="mb-4 grid gap-3">
           <Field label="Título"><input className={control} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
           <div className="grid gap-3 md:grid-cols-2">
-            <Field label="Turma"><select className={control} value={form.classId} onChange={(e) => setForm({ ...form, classId: e.target.value })}>{scopedClasses.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-            <Field label="Disciplina"><select className={control} value={form.subjectId} onChange={(e) => setForm({ ...form, subjectId: e.target.value })}>{scopedSubjects.map((s: any) => <option key={s.id} value={s.id}>{s.name} · {className(s.classId)}</option>)}</select></Field>
+            <Field label="Turma"><select required className={control} value={form.classId} onChange={(e) => changeClass(e.target.value)}><option value="">Selecione uma turma</option>{scopedClasses.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+            <Field label="Disciplina"><select required className={control} value={form.subjectId} disabled={!formSubjects.length} onChange={(e) => setForm({ ...form, subjectId: e.target.value })}><option value="">Selecione uma disciplina</option>{formSubjects.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
           </div>
           <Field label="Entrega"><input className={control} type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></Field>
           <Field label="Descrição"><textarea className={control} rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
-          <div className="flex gap-2"><Button onClick={save}>Salvar</Button><Button variant="outline" onClick={() => setForm(null)}>Cancelar</Button></div>
+          <div className="flex gap-2"><Button disabled={!form.classId || !form.subjectId} onClick={save}>Salvar</Button><Button variant="outline" onClick={() => setForm(null)}>Cancelar</Button></div>
+          {form.classId && !formSubjects.length && <p className="text-sm text-muted-foreground">Nenhuma disciplina está vinculada a esta turma.</p>}
         </Card>
       )}
       {!rows.length ? <Empty text="Nenhuma tarefa encontrada." /> : <div className="grid gap-3 md:grid-cols-2">{rows.map((t: any) => (
@@ -755,7 +843,7 @@ function StudentsAdmin({ db, query, setQuery, reload, flash }: any) {
         <Field label="Nome"><input className={control} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
         <Field label="E-mail"><input className={control} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
         <Field label="Matrícula"><input className={control} value={form.enrollment} onChange={(e) => setForm({ ...form, enrollment: e.target.value })} /></Field>
-        <Field label="Turma"><select className={control} value={form.classId} onChange={(e) => setForm({ ...form, classId: e.target.value })}>{db.classes.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+        <Field label="Turma"><select required className={control} value={form.classId} onChange={(e) => setForm({ ...form, classId: e.target.value })}><option value="">Selecione uma turma</option>{db.classes.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select><span className="mt-1 block text-xs text-muted-foreground">A turma determina em quais listas de professores o aluno aparecerá. Você pode alterá-la editando o cadastro.</span></Field>
         <Field label="Responsável"><select className={control} value={form.guardianId} onChange={(e) => setForm({ ...form, guardianId: e.target.value })}>{db.guardians.map((g: any) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></Field>
         <div className="flex items-end gap-2"><Button onClick={save}>Salvar</Button><Button variant="outline" onClick={() => setForm(null)}>Cancelar</Button></div>
       </Card>}
@@ -798,12 +886,56 @@ function ClassesAdmin({ db, query, setQuery, reload, flash }: any) {
   const [form, setForm] = useState<any>(null);
   const rows = db.classes.filter((c: any) => `${c.name} ${c.year} ${c.shift}`.toLowerCase().includes(query.toLowerCase()));
   const save = () => { const r = upsertClass(form); if (!r.ok) return flash('err', r.error); setForm(null); reload(); flash('ok', 'Turma salva.'); };
+  const toggleTeacher = (teacherId: string, checked: boolean) => {
+    const teacherIds = form.teacherIds || [];
+    setForm({
+      ...form,
+      teacherIds: checked
+        ? [...new Set([...teacherIds, teacherId])]
+        : teacherIds.filter((id: string) => id !== teacherId),
+    });
+  };
   return (
     <section>
-      <div className="mb-4 flex items-center justify-between"><h1 className="text-2xl font-bold">Turmas</h1><Button onClick={() => setForm({ name: '', year: '2026', shift: 'Manhã' })}>Nova turma</Button></div>
+      <div className="mb-4 flex items-center justify-between"><h1 className="text-2xl font-bold">Turmas</h1><Button onClick={() => setForm({ name: '', year: '2026', shift: 'Manhã', teacherIds: [] })}>Nova turma</Button></div>
       <SearchBox value={query} onChange={setQuery} />
-      {form && <Card className="mb-4 grid gap-3 md:grid-cols-3"><Field label="Nome"><input className={control} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field><Field label="Ano"><input className={control} value={form.year} onChange={(e) => setForm({ ...form, year: e.target.value })} /></Field><Field label="Turno"><input className={control} value={form.shift} onChange={(e) => setForm({ ...form, shift: e.target.value })} /></Field><div className="flex gap-2 md:col-span-3"><Button onClick={save}>Salvar</Button><Button variant="outline" onClick={() => setForm(null)}>Cancelar</Button></div></Card>}
-      <div className="grid gap-3 md:grid-cols-2">{rows.map((c: any) => <Card key={c.id}><h2 className="font-semibold">{c.name}</h2><p className="text-sm text-muted-foreground">{c.year} · {c.shift}</p><div className="mt-3 flex gap-2"><Button size="sm" variant="outline" onClick={() => setForm(c)}>Editar</Button><Button size="sm" variant="danger" onClick={() => { if (confirm('Excluir esta turma?')) { const r = deleteClass(c.id); if (!r.ok) flash('err', r.error); else { reload(); flash('ok', 'Turma excluída.'); } } }}>Excluir</Button></div></Card>)}</div>
+      {form && <Card className="mb-4 grid gap-3 md:grid-cols-3">
+        <Field label="Nome"><input className={control} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+        <Field label="Ano"><input className={control} value={form.year} onChange={(e) => setForm({ ...form, year: e.target.value })} /></Field>
+        <Field label="Turno"><input className={control} value={form.shift} onChange={(e) => setForm({ ...form, shift: e.target.value })} /></Field>
+        <fieldset className="space-y-2 md:col-span-3">
+          <legend className="mb-1 text-sm font-medium">Professores com acesso direto à turma</legend>
+          {!db.teachers.length && <p className="text-sm text-muted-foreground">Cadastre professores antes de vinculá-los às turmas.</p>}
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {db.teachers.map((teacher: any) => (
+              <label key={teacher.id} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={(form.teacherIds || []).includes(teacher.id)}
+                  onChange={(event) => toggleTeacher(teacher.id, event.target.checked)}
+                />
+                <span>{teacher.name} · {teacher.area}</span>
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Professores vinculados também pelas disciplinas continuam com acesso à turma. As disciplinas definem quais notas, faltas e tarefas podem ser lançadas.</p>
+        </fieldset>
+        <div className="flex gap-2 md:col-span-3"><Button onClick={save}>Salvar</Button><Button variant="outline" onClick={() => setForm(null)}>Cancelar</Button></div>
+      </Card>}
+      <div className="grid gap-3 md:grid-cols-2">{rows.map((c: any) => {
+        const students = db.students.filter((student: any) => student.classId === c.id);
+        const subjects = db.subjects.filter((subject: any) => subject.classId === c.id);
+        const teachers = db.teachers.filter((teacher: any) => (c.teacherIds || []).includes(teacher.id));
+        return <Card key={c.id}>
+          <h2 className="font-semibold">{c.name}</h2>
+          <p className="text-sm text-muted-foreground">{c.year} · {c.shift}</p>
+          <p className="mt-3 text-sm font-medium">{students.length} {students.length === 1 ? 'aluno vinculado' : 'alunos vinculados'}</p>
+          <p className="text-sm text-muted-foreground">{students.map((student: any) => student.name).join(', ') || 'Nenhum aluno nesta turma.'}</p>
+          <p className="mt-2 text-sm text-muted-foreground">Acesso direto: {teachers.map((teacher: any) => teacher.name).join(', ') || 'Nenhum professor vinculado.'}</p>
+          <p className="text-sm text-muted-foreground">Disciplinas: {subjects.map((subject: any) => `${subject.name} · ${teacherName(subject.teacherId)}`).join(', ') || 'Nenhuma disciplina vinculada.'}</p>
+          <div className="mt-3 flex gap-2"><Button size="sm" variant="outline" onClick={() => setForm(c)}>Editar</Button><Button size="sm" variant="danger" onClick={() => { if (confirm('Excluir esta turma?')) { const r = deleteClass(c.id); if (!r.ok) flash('err', r.error); else { reload(); flash('ok', 'Turma excluída.'); } } }}>Excluir</Button></div>
+        </Card>;
+      })}</div>
       {!rows.length && <Empty text="Nenhuma turma encontrada." />}
     </section>
   );
@@ -871,4 +1003,4 @@ function UsersAdmin({ db, session, query, setQuery, reload, flash }: any) {
   );
 }
 
-void Home; void Users; void GraduationCap; void BookOpen; void ClipboardList; void Bell; void MessageSquare; void UserRound;
+void Home; void Users; void GraduationCap; void BookOpen; void ClipboardList; void MessageSquare; void UserRound;

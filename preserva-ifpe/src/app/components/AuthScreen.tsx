@@ -64,7 +64,9 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
         setLoginRole(role);
         setPassword('');
         setPasswordConfirmation('');
-        setInfo('Cadastro recebido. A coordenação precisa ativar a conta antes do primeiro acesso.');
+        setInfo(role === 'professor'
+          ? 'Cadastro recebido. A coordenação precisa ativar a conta e vinculá-la ao cadastro do professor antes do primeiro acesso.'
+          : 'Cadastro recebido. A coordenação precisa ativar a conta antes do primeiro acesso.');
         return;
       }
       onLogin(result.session);
@@ -128,6 +130,7 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
                     <select value={role} onChange={(e) => setRole(e.target.value as Role)} className="mt-1.5 w-full rounded-lg border border-input bg-input-background px-4 py-2.5">
                       <option value="aluno">Aluno</option>
                       <option value="pais">Responsável</option>
+                      <option value="professor">Professor</option>
                     </select>
                   </label>}
                 </>
@@ -171,7 +174,7 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
               </Button>
             </form>
 
-            {!isInitialSetup && !isLogin && <p className="mt-5 text-xs text-muted-foreground">O primeiro acesso depende da ativação da conta pela coordenação.</p>}
+            {!isInitialSetup && !isLogin && <p className="mt-5 text-xs text-muted-foreground">O primeiro acesso depende da ativação da conta pela coordenação. Para professores, a coordenação também precisa vincular o cadastro às turmas.</p>}
           </div>
         </div>
         <p className="mt-3 text-center text-xs text-white/85">Protótipo local: autenticação e dados ficam neste navegador. Não use informações reais.</p>

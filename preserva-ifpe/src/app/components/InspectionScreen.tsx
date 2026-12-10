@@ -1,246 +1,236 @@
-import { motion } from 'motion/react';
-import { Calendar, ClipboardCheck, CheckCircle, AlertCircle, FileText, Clock, PackageSearch } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, CheckCircle2, ClipboardCheck, Package, UserRound } from 'lucide-react';
 import { Card } from './Card';
 import { Badge } from './Badge';
 import { Button } from './Button';
+import {
+  getMaterials,
+  getMaterialInspections,
+  saveMaterialInspection,
+  type MaterialInspection,
+  type SchoolMaterial,
+} from '../lib/storage';
 
-interface InspectionScreenProps {
-  onNavigateToApproval?: () => void;
+const checklist = [
+  { id: 'cover', label: 'Capa e cantos sem rasgos ou danos' },
+  { id: 'pages', label: 'Páginas limpas, completas e sem anotações' },
+  { id: 'binding', label: 'Lombada e encadernação firmes' },
+  { id: 'identification', label: 'Identificação do material legível' },
+  { id: 'moisture', label: 'Sem sinais de umidade ou mofo' },
+];
+
+function createChecklistState() {
+  return checklist.reduce<Record<string, boolean | null>>((state, item) => {
+    state[item.id] = null;
+    return state;
+  }, {});
 }
 
-export function InspectionScreen({ onNavigateToApproval }: InspectionScreenProps = {}) {
-  const nextInspection = {
-    date: '13/04/2026',
-    daysLeft: 5,
-    location: 'Sala 102 - Bloco A',
-    time: '14:00'
+interface InspectionScreenProps {
+  inspectorName?: string;
+  onNavigateToMaterials?: () => void;
+}
+
+export function InspectionScreen({ inspectorName = '', onNavigateToMaterials }: InspectionScreenProps = {}) {
+  const [materials] = useState<SchoolMaterial[]>(() => getMaterials());
+  const [history, setHistory] = useState<MaterialInspection[]>(() => getMaterialInspections());
+  const [materialId, setMaterialId] = useState(materials[0]?.id || '');
+  const [inspector, setInspector] = useState(inspectorName);
+  const [notes, setNotes] = useState('');
+  const [assessments, setAssessments] = useState(createChecklistState);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const assessedCount = checklist.filter((item) => assessments[item.id] !== null).length;
+  const passedCount = checklist.filter((item) => assessments[item.id] === true).length;
+  const isComplete = assessedCount === checklist.length;
+  const score = isComplete ? Math.round((passedCount / checklist.length) * 100) / 10 : 0;
+  const attentionCount = history.filter((inspection) => inspection.status !== 'Aprovado').length;
+
+  const updateAssessment = (itemId: string, passed: boolean) => {
+    setAssessments((current) => ({ ...current, [itemId]: passed }));
   };
 
-  const inspectionHistory = [
-    {
-      id: 1,
-      date: '08/03/2026',
-      score: 10,
-      status: 'Aprovado',
-      materials: 3,
-      notes: 'Todos os materiais em perfeito estado',
-      inspector: 'Prof. Carlos Silva'
-    },
-    {
-      id: 2,
-      date: '08/02/2026',
-      score: 9.5,
-      status: 'Aprovado',
-      materials: 2,
-      notes: 'Pequeno desgaste na capa de um livro',
-      inspector: 'Prof. Ana Santos'
-    },
-    {
-      id: 3,
-      date: '08/01/2026',
-      score: 10,
-      status: 'Aprovado',
-      materials: 4,
-      notes: 'Excelente estado de conservação',
-      inspector: 'Prof. Carlos Silva'
-    }
-  ];
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError('');
+    setSuccess('');
 
-  const checklist = [
-    { id: 1, item: 'Capas sem rasgos ou dobras', checked: true },
-    { id: 2, item: 'Páginas sem manchas ou anotações', checked: true },
-    { id: 3, item: 'Lombada intacta', checked: true },
-    { id: 4, item: 'Código de barras legível', checked: false },
-    { id: 5, item: 'Sem sinais de umidade', checked: true }
-  ];
+    const material = materials.find((item) => item.id === materialId);
+    if (!material) {
+      setError('Selecione um material cadastrado no estoque.');
+      return;
+    }
+    if (!isComplete) {
+      setError('Avalie todos os itens do checklist antes de registrar.');
+      return;
+    }
+
+    const items = checklist.map((item) => ({
+      ...item,
+      passed: assessments[item.id] === true,
+    }));
+    try {
+      const inspection = saveMaterialInspection({
+        materialId: material.id,
+        materialName: material.name,
+        category: material.category,
+        quantity: material.quantity,
+        inspector,
+        items,
+        notes,
+        score,
+        status: passedCount === checklist.length ? 'Aprovado' : 'Requer atenção',
+      });
+      setHistory((current) => [inspection, ...current]);
+      setAssessments(createChecklistState());
+      setNotes('');
+      setSuccess(`Fiscalização de "${material.name}" registrada.`);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Não foi possível registrar a fiscalização.');
+    }
+  };
 
   return (
-    <div className="pb-20 md:pb-6">
-      {/* Header */}
-      <div className="bg-gradient-to-br from-primary to-secondary p-6 md:p-8 rounded-b-3xl shadow-lg mb-6">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-white font-bold text-2xl md:text-3xl mb-2">
-                Fiscalização Mensal
-              </h2>
-              <p className="text-white/90 text-sm">
-                Inspeção de materiais
-              </p>
-            </div>
-            <ClipboardCheck className="w-12 h-12 md:w-16 md:h-16 text-white/30" />
+    <div className="space-y-6 pb-8">
+      <header className="rounded-2xl bg-gradient-to-br from-primary to-secondary p-6 text-primary-foreground">
+        <div className="flex items-center gap-4">
+          <ClipboardCheck className="h-12 w-12 shrink-0 opacity-80" aria-hidden="true" />
+          <div>
+            <h1 className="text-2xl font-bold md:text-3xl">Fiscalização de materiais</h1>
+            <p className="mt-1 text-sm text-primary-foreground/85">Registre o estado dos materiais do estoque e acompanhe o histórico.</p>
           </div>
         </div>
-      </div>
+      </header>
 
-      <div className="max-w-7xl mx-auto px-4 md:px-6 space-y-6">
-        {/* Admin Quick Access */}
-        {onNavigateToApproval && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
-            <Card className="bg-gradient-to-br from-indigo-50 to-blue-50 dark:from-indigo-900/10 dark:to-blue-900/10 border-indigo-300 dark:border-indigo-700">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 bg-indigo-500 rounded-xl shadow-lg">
-                    <PackageSearch className="w-7 h-7 text-white" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-lg mb-1">Área Administrativa</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Gerencie solicitações de empréstimos pendentes
-                    </p>
-                  </div>
-                </div>
-                <Button onClick={onNavigateToApproval} className="bg-indigo-500 hover:bg-indigo-600">
-                  Acessar Aprovações
-                </Button>
-              </div>
-            </Card>
-          </motion.div>
-        )}
-
-        {/* Next Inspection Card */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-        >
-          <Card className="bg-gradient-to-br from-yellow-50 to-orange-50 dark:from-yellow-900/10 dark:to-orange-900/10 border-yellow-300 dark:border-yellow-700">
-            <div className="flex items-start gap-4">
-              <div className="p-3 bg-yellow-500 rounded-xl shadow-lg">
-                <Calendar className="w-7 h-7 text-white" />
-              </div>
-              <div className="flex-1">
-                <h3 className="font-bold text-lg mb-1">Próxima Fiscalização</h3>
-                <div className="space-y-2 mb-3">
-                  <div className="flex items-center gap-2 text-sm">
-                    <Calendar className="w-4 h-4 text-muted-foreground" />
-                    <span className="font-medium">{nextInspection.date} às {nextInspection.time}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <ClipboardCheck className="w-4 h-4 text-muted-foreground" />
-                    <span>{nextInspection.location}</span>
-                  </div>
-                </div>
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-yellow-200 dark:bg-yellow-900/40 rounded-full">
-                  <Clock className="w-4 h-4 text-yellow-700 dark:text-yellow-300" />
-                  <span className="text-sm font-semibold text-yellow-900 dark:text-yellow-200">
-                    Em {nextInspection.daysLeft} dias
-                  </span>
-                </div>
-              </div>
-            </div>
-          </Card>
-        </motion.div>
-
-        {/* Inspection Checklist */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-        >
-          <h3 className="font-bold text-xl mb-4">Checklist de Inspeção</h3>
-          <Card>
-            <p className="text-sm text-muted-foreground mb-4">
-              Use este checklist para preparar seus materiais antes da fiscalização oficial.
-            </p>
-            <div className="space-y-3">
-              {checklist.map((item) => (
-                <label
-                  key={item.id}
-                  className="flex items-start gap-3 p-3 rounded-lg hover:bg-muted/50 cursor-pointer transition-colors"
-                >
-                  <input
-                    type="checkbox"
-                    checked={item.checked}
-                    readOnly
-                    className="mt-0.5 w-5 h-5 rounded border-2 border-primary text-primary focus:ring-2 focus:ring-primary cursor-pointer"
-                  />
-                  <span className={`flex-1 ${item.checked ? 'text-foreground' : 'text-muted-foreground'}`}>
-                    {item.item}
-                  </span>
-                  {item.checked ? (
-                    <CheckCircle className="w-5 h-5 text-green-500" />
-                  ) : (
-                    <AlertCircle className="w-5 h-5 text-yellow-500" />
-                  )}
-                </label>
-              ))}
-            </div>
-            <div className="mt-4 pt-4 border-t border-border">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">Progresso</span>
-                <span className="text-sm font-bold">{Math.round((checklist.filter(i => i.checked).length / checklist.length) * 100)}%</span>
-              </div>
-              <div className="h-2 bg-muted rounded-full overflow-hidden mt-2">
-                <div
-                  className="h-full bg-gradient-to-r from-green-500 to-green-600 transition-all duration-500"
-                  style={{ width: `${(checklist.filter(i => i.checked).length / checklist.length) * 100}%` }}
-                />
-              </div>
-            </div>
-          </Card>
-        </motion.div>
-
-        {/* Inspection History */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-        >
-          <h3 className="font-bold text-xl mb-4">Histórico de Fiscalizações</h3>
-          <div className="space-y-3">
-            {inspectionHistory.map((inspection) => (
-              <Card key={inspection.id} className="border-l-4 border-l-green-500">
-                <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <h4 className="font-semibold">{inspection.date}</h4>
-                      <Badge variant="success">{inspection.status}</Badge>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      Inspetor: {inspection.inspector}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-2xl font-bold text-green-600 dark:text-green-400">
-                      {inspection.score}
-                    </div>
-                    <p className="text-xs text-muted-foreground">nota</p>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-sm">
-                    <FileText className="w-4 h-4 text-muted-foreground" />
-                    <span className="text-muted-foreground">Materiais inspecionados:</span>
-                    <span className="font-medium">{inspection.materials}</span>
-                  </div>
-                  <div className="p-3 bg-muted/50 rounded-lg">
-                    <p className="text-sm italic">"{inspection.notes}"</p>
-                  </div>
-                </div>
-              </Card>
-            ))}
-          </div>
-        </motion.div>
-
-        {/* Info */}
-        <Card className="bg-accent border-primary/20">
-          <div className="flex items-start gap-3">
-            <div className="p-2 bg-primary/10 rounded-lg">
-              <ClipboardCheck className="w-5 h-5 text-primary" />
-            </div>
-            <div className="flex-1">
-              <h4 className="font-semibold mb-1">Sobre as Fiscalizações</h4>
-              <p className="text-sm text-muted-foreground">
-                As fiscalizações mensais são obrigatórias e avaliam o estado de conservação dos materiais.
-                Notas altas garantem pontos extras e melhor posição no ranking. A ausência resulta em penalidades.
-              </p>
-            </div>
-          </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Card>
+          <p className="text-sm text-muted-foreground">Materiais no estoque</p>
+          <p className="mt-1 text-2xl font-bold">{materials.length}</p>
+        </Card>
+        <Card>
+          <p className="text-sm text-muted-foreground">Fiscalizações registradas</p>
+          <p className="mt-1 text-2xl font-bold">{history.length}</p>
+        </Card>
+        <Card>
+          <p className="text-sm text-muted-foreground">Precisam de atenção</p>
+          <p className="mt-1 text-2xl font-bold">{attentionCount}</p>
         </Card>
       </div>
+
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-xl font-bold">Registrar fiscalização</h2>
+          <p className="text-sm text-muted-foreground">Selecione o material e avalie cada item como conforme ou precisando de atenção.</p>
+        </div>
+
+        {!materials.length ? (
+          <Card className="space-y-3 text-center">
+            <Package className="mx-auto h-10 w-10 text-muted-foreground" aria-hidden="true" />
+            <p className="font-medium">Não há materiais cadastrados para fiscalizar.</p>
+            <p className="text-sm text-muted-foreground">Cadastre materiais no estoque para iniciar uma fiscalização.</p>
+            {onNavigateToMaterials && <Button onClick={onNavigateToMaterials}>Ir para o estoque</Button>}
+          </Card>
+        ) : (
+          <Card>
+            <form onSubmit={handleSubmit} className="space-y-5">
+              {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+              {success && <p role="status" className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">{success}</p>}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block text-sm font-medium">
+                  Material
+                  <select required value={materialId} onChange={(event) => setMaterialId(event.target.value)} className="mt-1.5 w-full rounded-lg border border-input bg-input-background px-3 py-2.5">
+                    <option value="">Selecione um material</option>
+                    {materials.map((material) => (
+                      <option key={material.id} value={material.id}>
+                        {material.name} · {material.quantity} em estoque
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-sm font-medium">
+                  Responsável pela inspeção
+                  <span className="relative mt-1.5 block">
+                    <UserRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                    <input required value={inspector} onChange={(event) => setInspector(event.target.value)} className="w-full rounded-lg border border-input bg-input-background py-2.5 pl-9 pr-3" placeholder="Nome do responsável" />
+                  </span>
+                </label>
+              </div>
+
+              <fieldset className="space-y-3">
+                <legend className="mb-2 font-semibold">Checklist de conservação</legend>
+                {checklist.map((item) => (
+                  <div key={item.id} className="flex flex-col gap-2 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="text-sm">{item.label}</span>
+                    <div className="flex gap-4">
+                      <label className="flex items-center gap-2 text-sm">
+                        <input type="radio" name={`check-${item.id}`} checked={assessments[item.id] === true} onChange={() => updateAssessment(item.id, true)} />
+                        Conforme
+                      </label>
+                      <label className="flex items-center gap-2 text-sm">
+                        <input type="radio" name={`check-${item.id}`} checked={assessments[item.id] === false} onChange={() => updateAssessment(item.id, false)} />
+                        Precisa de atenção
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </fieldset>
+
+              <div>
+                <div className="mb-2 flex items-center justify-between text-sm">
+                  <span className="font-medium">Avaliação</span>
+                  <span className="text-muted-foreground">
+                    {isComplete ? `${score.toFixed(1)} / 10` : `${assessedCount} de ${checklist.length} itens avaliados`}
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(assessedCount / checklist.length) * 100}%` }} />
+                </div>
+              </div>
+
+              <label className="block text-sm font-medium">
+                Observações
+                <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} className="mt-1.5 w-full rounded-lg border border-input bg-input-background px-3 py-2.5" placeholder="Descreva danos ou ações necessárias (opcional)" />
+              </label>
+
+              <Button type="submit" disabled={!materialId || !inspector.trim() || !isComplete}>Registrar fiscalização</Button>
+            </form>
+          </Card>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-xl font-bold">Histórico de fiscalizações</h2>
+        {!history.length ? (
+          <Card className="text-center text-sm text-muted-foreground">Nenhuma fiscalização registrada ainda.</Card>
+        ) : history.map((inspection) => {
+          const issues = inspection.items.filter((item) => !item.passed);
+          return (
+            <Card key={inspection.id}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-semibold">{inspection.materialName}</h3>
+                    <Badge variant={inspection.status === 'Aprovado' ? 'success' : 'warning'}>{inspection.status}</Badge>
+                  </div>
+                  <p className="mt-1 text-sm text-muted-foreground">{inspection.category} · {inspection.quantity} em estoque · {new Date(inspection.createdAt).toLocaleString('pt-BR')}</p>
+                  <p className="mt-1 text-sm">Responsável: {inspection.inspector}</p>
+                </div>
+                <p className="text-lg font-bold">{inspection.score.toFixed(1)} / 10</p>
+              </div>
+              {issues.length > 0 && (
+                <div className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <p>Itens para revisar: {issues.map((item) => item.label).join(', ')}</p>
+                </div>
+              )}
+              {issues.length === 0 && <p className="mt-3 flex items-center gap-2 text-sm text-green-700"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />Todos os itens foram aprovados.</p>}
+              {inspection.notes && <p className="mt-3 border-t border-border pt-3 text-sm text-muted-foreground">Observações: {inspection.notes}</p>}
+            </Card>
+          );
+        })}
+      </section>
     </div>
   );
 }

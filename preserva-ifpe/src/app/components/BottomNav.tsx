@@ -1,4 +1,4 @@
-import { Home, BookOpen, Camera, Award, PackageSearch } from 'lucide-react';
+import { Home, BookOpen, Camera, PackageSearch } from 'lucide-react';
 
 interface BottomNavProps {
   activeTab: string;
@@ -10,7 +10,6 @@ export function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
     { id: 'home', label: 'Início', icon: Home },
     { id: 'materials', label: 'Materiais', icon: BookOpen },
     { id: 'cameras', label: 'Câmeras', icon: Camera },
-    { id: 'rewards', label: 'Prêmios', icon: Award },
     { id: 'loans', label: 'Empréstimos', icon: PackageSearch }
   ];
 

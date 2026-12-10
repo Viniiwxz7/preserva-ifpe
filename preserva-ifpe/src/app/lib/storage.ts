@@ -41,11 +41,26 @@ export interface Donation {
   createdAt: string;
 }
 
+export interface MaterialInspection {
+  id: string;
+  materialId: string;
+  materialName: string;
+  category: string;
+  quantity: number;
+  inspector: string;
+  items: { id: string; label: string; passed: boolean }[];
+  notes: string;
+  score: number;
+  status: 'Aprovado' | 'Requer atenção';
+  createdAt: string;
+}
+
 const KEYS = {
   donors: 'preserva_donors',
   materials: 'preserva_materials',
   donations: 'preserva_donations',
   studentMaterials: 'preserva_student_materials',
+  inspections: 'preserva_material_inspections',
 };
 
 function read<T>(key: string): T[] {
@@ -201,4 +216,28 @@ export function deleteDonation(id: string) {
     KEYS.donations,
     getDonations().filter((d) => d.id !== id)
   );
+}
+
+export function getMaterialInspections(): MaterialInspection[] {
+  return read<MaterialInspection>(KEYS.inspections);
+}
+
+export function saveMaterialInspection(
+  data: Omit<MaterialInspection, 'id' | 'createdAt'>
+): MaterialInspection {
+  if (!data.materialId || !data.materialName.trim() || !data.inspector.trim() || !data.items.length) {
+    throw new Error('Selecione um material, informe o responsável e avalie o checklist.');
+  }
+  if (data.score < 0 || data.score > 10 || !Number.isFinite(data.score)) {
+    throw new Error('A pontuação da fiscalização é inválida.');
+  }
+  const inspection: MaterialInspection = {
+    ...data,
+    inspector: data.inspector.trim(),
+    notes: data.notes.trim(),
+    id: uid(),
+    createdAt: new Date().toISOString(),
+  };
+  write(KEYS.inspections, [inspection, ...getMaterialInspections()]);
+  return inspection;
 }

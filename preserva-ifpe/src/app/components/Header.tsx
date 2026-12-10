@@ -1,13 +1,12 @@
-import { Bell, Moon, Sun, Menu } from 'lucide-react';
+import { Moon, Sun, Menu } from 'lucide-react';
 import { useState } from 'react';
 
 interface HeaderProps {
   userName: string;
-  notificationCount?: number;
   onMenuClick?: () => void;
 }
 
-export function Header({ userName, notificationCount = 0, onMenuClick }: HeaderProps) {
+export function Header({ userName, onMenuClick }: HeaderProps) {
   const [isDark, setIsDark] = useState(false);
 
   const toggleTheme = () => {
@@ -43,16 +42,6 @@ export function Header({ userName, notificationCount = 0, onMenuClick }: HeaderP
 
         {/* Ações */}
         <div className="flex items-center gap-2 md:gap-3">
-          {/* Notificações */}
-          <button className="relative p-2 hover:bg-muted rounded-lg transition-colors">
-            <Bell className="w-5 h-5 text-muted-foreground" />
-            {notificationCount > 0 && (
-              <span className="absolute top-1 right-1 w-4 h-4 bg-destructive text-destructive-foreground text-xs font-bold rounded-full flex items-center justify-center">
-                {notificationCount > 9 ? '9+' : notificationCount}
-              </span>
-            )}
-          </button>
-
           {/* Theme Toggle */}
           <button
             onClick={toggleTheme}

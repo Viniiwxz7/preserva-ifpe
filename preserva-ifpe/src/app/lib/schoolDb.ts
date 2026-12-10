@@ -29,6 +29,7 @@ export interface SchoolClass {
   name: string;
   year: string;
   shift: string;
+  teacherIds: string[];
 }
 
 export interface Teacher {
@@ -146,8 +147,8 @@ function seed(): Db {
 
   return {
     classes: [
-      { id: classA, name: '2º Ano — Informática', year: '2026', shift: 'Manhã' },
-      { id: classB, name: '1º Ano — Informática', year: '2026', shift: 'Tarde' },
+      { id: classA, name: '2º Ano — Informática', year: '2026', shift: 'Manhã', teacherIds: [t1, t2] },
+      { id: classB, name: '1º Ano — Informática', year: '2026', shift: 'Tarde', teacherIds: [t1] },
     ],
     teachers: [
       { id: t1, name: 'Ana Maria Souza', email: 'ana.souza@ifpe.edu.br', area: 'Matemática' },
@@ -203,16 +204,26 @@ function load(): Db {
       return data;
     }
     const parsed = JSON.parse(raw) as Db;
-    if (!parsed.users || !parsed.students) {
+    if (!parsed.users || !parsed.students || !parsed.classes) {
       const data = seed();
       localStorage.setItem(KEY, JSON.stringify(data));
       return data;
     }
+    let needsSave = false;
     const retainedUsers = parsed.users.filter((user) => user.password !== '123456');
     if (retainedUsers.length !== parsed.users.length) {
       parsed.users = retainedUsers;
-      save(parsed);
+      needsSave = true;
     }
+    parsed.classes = parsed.classes.map((schoolClass) => {
+      if (Array.isArray(schoolClass.teacherIds)) return schoolClass;
+      needsSave = true;
+      const teacherIds = (parsed.subjects || [])
+        .filter((subject) => subject.classId === schoolClass.id)
+        .map((subject) => subject.teacherId);
+      return { ...schoolClass, teacherIds: [...new Set(teacherIds)] };
+    });
+    if (needsSave) save(parsed);
     return parsed;
   } catch {
     const data = seed();
@@ -427,7 +438,7 @@ export async function registerAccount(input: { name: string; email: string; pass
   if (emailError) return { ok: false, error: emailError };
   const passwordError = validatePassword(input.password);
   if (passwordError) return { ok: false, error: passwordError };
-  if (input.role !== 'aluno' && input.role !== 'pais') return { ok: false, error: 'Este perfil só pode ser criado pela coordenação.' };
+  if (input.role !== 'aluno' && input.role !== 'pais' && input.role !== 'professor') return { ok: false, error: 'Este perfil só pode ser criado pela coordenação.' };
   const db = load();
   const email = input.email.trim().toLowerCase();
   if (db.users.some((u) => u.email.toLowerCase() === email)) {
@@ -514,20 +525,39 @@ export function visibleStudentIds(session: Session) {
   if (session.role === 'admin') return db.students.map((s) => s.id);
   if (session.role === 'aluno') return session.studentId ? [session.studentId] : [];
   if (session.role === 'professor') {
-    const classIds = db.subjects.filter((subject) => subject.teacherId === session.teacherId).map((subject) => subject.classId);
+    const classIds = classIdsForTeacher(db, session.teacherId);
     return db.students.filter((student) => classIds.includes(student.classId)).map((student) => student.id);
   }
   const guardian = db.guardians.find((g) => g.id === session.guardianId);
   return guardian?.studentIds || [];
 }
 
+function classIdsForTeacher(db: Db, teacherId?: string) {
+  if (!teacherId) return [];
+  const directAssignments = db.classes
+    .filter((schoolClass) => schoolClass.teacherIds.includes(teacherId))
+    .map((schoolClass) => schoolClass.id);
+  const subjectAssignments = db.subjects
+    .filter((subject) => subject.teacherId === teacherId)
+    .map((subject) => subject.classId);
+  return [...new Set([...directAssignments, ...subjectAssignments])];
+}
+
+export function teacherClassIds(teacherId?: string) {
+  return classIdsForTeacher(load(), teacherId);
+}
+
 export function upsertClass(data: Omit<SchoolClass, 'id'> & { id?: string }) {
   if (!data.name.trim() || !data.year.trim() || !data.shift.trim()) return { ok: false as const, error: 'Preencha nome, ano e turno.' };
   const db = load();
+  const teacherIds = [...new Set(data.teacherIds || [])];
+  if (teacherIds.some((teacherId) => !db.teachers.some((teacher) => teacher.id === teacherId))) {
+    return { ok: false as const, error: 'Um dos professores selecionados não foi encontrado.' };
+  }
   if (data.id) {
-    db.classes = db.classes.map((c) => (c.id === data.id ? { ...c, ...data, id: c.id } : c));
+    db.classes = db.classes.map((c) => (c.id === data.id ? { ...c, ...data, id: c.id, teacherIds } : c));
   } else {
-    db.classes.push({ id: uid(), name: data.name.trim(), year: data.year.trim(), shift: data.shift.trim() });
+    db.classes.push({ id: uid(), name: data.name.trim(), year: data.year.trim(), shift: data.shift.trim(), teacherIds });
   }
   save(db);
   return { ok: true as const };
@@ -561,6 +591,7 @@ export function upsertTeacher(data: Omit<Teacher, 'id'> & { id?: string }) {
 
 export function deleteTeacher(id: string) {
   const db = load();
+  if (db.classes.some((schoolClass) => schoolClass.teacherIds.includes(id))) return { ok: false as const, error: 'Não é possível excluir: há turmas vinculadas a este professor.' };
   if (db.subjects.some((s) => s.teacherId === id)) return { ok: false as const, error: 'Não é possível excluir: há disciplinas vinculadas a este professor.' };
   if (db.users.some((user) => user.teacherId === id)) return { ok: false as const, error: 'Não é possível excluir: há uma conta de usuário vinculada a este professor.' };
   db.teachers = db.teachers.filter((t) => t.id !== id);
